@@ -530,6 +530,14 @@
       "tailscaled.service"
     ];
 
+    # The recordings pool is `nofail` with a 5s device timeout, and the upstream
+    # module only requires /var/lib/frigate (satisfied by /). If the mergerfs
+    # pool was late or failed, frigate started anyway and recorded into the bare
+    # mountpoint on the root disk, where the files were then hidden once the pool
+    # mounted on top (~1TB of them, invisible to du/ncdu). Require the pool
+    # itself so frigate refuses to start without it.
+    unitConfig.RequiresMountsFor = [ "/var/lib/frigate/recordings" ];
+
     serviceConfig.ExecStartPre = lib.mkMerge [
       # mkBefore, so this blocks ahead of the module's own ExecStartPre steps.
       # Deliberately unbounded: see the comment above.

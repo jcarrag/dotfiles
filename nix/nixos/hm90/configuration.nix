@@ -16,6 +16,9 @@
     # ../../modules/archivebox.nix
   ];
 
+  # weekly, deleting generations older than 7d (see base-configuration.nix)
+  nix.gc.automatic = true;
+
   # QNAP NAS
   networking.interfaces.qnap0.ipv4.addresses = [
     {

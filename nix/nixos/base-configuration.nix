@@ -315,7 +315,9 @@ in
     extraOptions = ''
       connect-timeout = 1
     '';
-    gc.dates = "weekly"; # enabled per-host
+    # enabled per-host with `nix.gc.automatic = true;`
+    gc.dates = "weekly";
+    gc.options = "--delete-older-than 7d";
     settings = {
       experimental-features = [
         "nix-command"
