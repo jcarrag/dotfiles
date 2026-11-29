@@ -573,7 +573,7 @@ in
       portalPackage = unstable.xdg-desktop-portal-hyprland;
       xwayland.enable = true;
     };
-    hyprlock.enable = true;
+    hyprlock.enable = true; # also turns on services.hypridle by default (disabled below)
     mosh.enable = true; # MObile SHell - network resilient SSH
     nix-ld = {
       enable = true;
@@ -669,6 +669,8 @@ in
     gnome.gnome-keyring.enable = true;
     gvfs.enable = true;
     hardware.bolt.enable = true;
+    # enabled by programs.hyprlock, but there's no hypridle.conf so it crash-loops at login
+    hypridle.enable = lib.mkForce false;
     libinput = {
       enable = true;
       touchpad = {
