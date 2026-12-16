@@ -441,7 +441,7 @@ in
         # defer to 1password
         "browser.formfill.enable" = false;
         # firefox doesn't support streaming mkv yet - https://bugzilla.mozilla.org/show_bug.cgi?id=2000420
-        "media.mkv.enabled" = pkgs.throwAfterDate "2026-12-1" false;
+        "media.mkv.enabled" = pkgs.throwAfterDate "2027-03-1" false;
       };
       policies = {
         Containers = {
@@ -635,7 +635,7 @@ in
     #              or common_name like 'emSign Root CA - C1'
     #              or common_name like 'emSign ECC Root CA - C3') blocked_seen
     #      from certificates where path = '/etc/ssl/certs/ca-certificates.crt';"
-    pki.useCompatibleBundle = pkgs.throwAfterDate "2026-12-1" true;
+    pki.useCompatibleBundle = pkgs.throwAfterDate "2027-03-1" true;
   };
 
   services = {
