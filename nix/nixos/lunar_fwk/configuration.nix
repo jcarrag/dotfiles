@@ -185,5 +185,8 @@ in
     setSocketVariable = true;
   };
 
+  # claude-sandbox (gridshare-edge) needs `--userns=keep-id` so claudeuser
+  # maps to host uid 1000; rootless docker has no equivalent (container uid
+  # 1000 -> host 100999), so the sandbox is run with podman instead.
   virtualisation.podman.enable = true;
 }

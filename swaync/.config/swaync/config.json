@@ -1,0 +1,33 @@
+{
+  "timeout": 10,
+  "timeout-low": 5,
+  "timeout-critical": 0,
+
+  "notification-visibility": {
+    "alsa-device-summary": {
+      "summary": "(?i)alsa_(input|output)|\\b(sink|source)\\b",
+      "state": "ignored"
+    },
+    "alsa-device-body": {
+      "body": "(?i)alsa_(input|output)|\\b(sink|source)\\b",
+      "state": "ignored"
+    },
+
+    "slack-gcal-summary": {
+      "app-name": "(?i)slack",
+      "summary": "Google Calendar",
+      "state": "enabled",
+      "override-urgency": "critical"
+    },
+    "slack-gcal-body": {
+      "app-name": "(?i)slack",
+      "body": "Google Calendar",
+      "state": "enabled",
+      "override-urgency": "critical"
+    },
+    "slack-muted": {
+      "app-name": "(?i)slack",
+      "state": "muted"
+    }
+  }
+}
