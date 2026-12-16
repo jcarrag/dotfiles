@@ -47,10 +47,6 @@
   };
   # Serve NTP to the QNAP (chrony itself is enabled in ../../modules/frigate.nix)
   services.chrony.extraConfig = "allow 192.168.13.0/24";
-  # Point-to-point link to the QNAP alone (no route to the internet). Trusted
-  # rather than per-port: besides DHCP (67) and NTP (123), the NFS client can
-  # take inbound callbacks/lock traffic on ports that aren't fixed.
-  networking.firewall.trustedInterfaces = [ "qnap0" ];
 
   boot.kernelParams = [
     # Disable USB autosuspend (to fix SSD over USB becoming unreachable)
@@ -112,6 +108,19 @@
 
   networking = {
     firewall = {
+      trustedInterfaces = [
+        # Point-to-point link to the QNAP alone (no route to the internet). Trusted
+        # rather than per-port: besides DHCP (67) and NTP (123), the NFS client can
+        # take inbound callbacks/lock traffic on ports that aren't fixed.
+        "qnap0"
+      ];
+      # Allow everything from the home LAN subnet (eno1)
+      extraCommands = ''
+        iptables -A nixos-fw -i eno1 -s 192.168.178.0/24 -j nixos-fw-accept
+      '';
+      extraStopCommands = ''
+        iptables -D nixos-fw -i eno1 -s 192.168.178.0/24 -j nixos-fw-accept 2>/dev/null || true
+      '';
       interfaces.tailscale0 = {
         allowedUDPPorts = [
           22000 # syncthing
