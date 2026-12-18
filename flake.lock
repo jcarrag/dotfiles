@@ -377,11 +377,11 @@
         "rustOverlay": "rustOverlay"
       },
       "locked": {
-        "lastModified": 1793831062,
-        "narHash": "sha256-IqARPr2ZfeW0fvDnFqavghNn7Rc7lIKufIRTR5+hWM0=",
+        "lastModified": 1797590410,
+        "narHash": "sha256-agjOuuOTMAVfiJ3t9z+dEmt1prAtcTp+k7/SzIqXVb8=",
         "owner": "jcarrag",
         "repo": "ynab-updater",
-        "rev": "49cae7e940d0c6101700be285d2afda890662b64",
+        "rev": "3d4cf63cc9b8a602c9114fbab79075c3b2660bd0",
         "type": "github"
       },
       "original": {
