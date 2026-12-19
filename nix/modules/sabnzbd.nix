@@ -347,7 +347,7 @@ in
     # pinned by digest (was :latest); to update, get the current digest of :latest
     # (no pull needed, the service pulls the pinned digest itself) with
     # `nix run nixpkgs#skopeo -- inspect --raw docker://ghcr.io/lklynet/aurral:latest | sha256sum`
-    image = "ghcr.io/lklynet/aurral@sha256:16e9141adcc1c66b8a92fbc7ec7d89ce9d2d7aba69e27cb751fa19439175a8dd";
+    image = "ghcr.io/lklynet/aurral:latest@sha256:1e516567425226bbb61adb770c8746170c576b1e401f6cb7c2f973f200868399";
     ports = [
       "100.65.97.33:3003:3001"
       # FIXME use non-admin user for aurral
@@ -589,7 +589,7 @@ in
     # Settings > Prowlarr / Chaptarr with base URL http://100.65.97.33:8789 and
     # chaptarr's API key. Pinned by digest; to update, pick a version from
     # https://hub.docker.com/r/markbeep/audiobookrequest/tags and copy its digest
-    image = "docker.io/markbeep/audiobookrequest:2.0.1@sha256:5f6d9a794ee8ee939c7780d6fe49d70561d2b8a872fcd1d2f7e96a136a7580d0";
+    image = "docker.io/markbeep/audiobookrequest:latest@sha256:cbf2e62b75eb85892f7620e9fd642ca15f0ff1da7d207ba188949e1d0e74ea33";
     extraOptions = [
       "--network=host"
       # The manual "--uidmap=0:5001"/"--gidmap=0:5001" pair is gone: under rootless
@@ -973,7 +973,7 @@ in
     podman.user = "podsync";
     serviceName = "podsync";
     # change back to nightly when they do a release
-    image = "ghcr.io/mxpv/podsync@sha256:c4028e4f4e901e385cb36c49a65fc6502788b232bc46c3b513e30678ec87ef14";
+    image = "ghcr.io/mxpv/podsync:latest@sha256:2efaa6c408b3bb71f7d8caae60fd55639590088135694c4bd6d47684a9dc63d8";
     extraOptions = [
       "--network=host"
       # nb not a linuxserver image, so PUID/PGID do nothing here. The container runs as
@@ -1081,7 +1081,7 @@ in
     # pinned by digest (was :latest); to update, get the current digest of :latest
     # (no pull needed, the service pulls the pinned digest itself) with
     # `nix run nixpkgs#skopeo -- inspect --raw docker://ghcr.io/wouterdebie/putioarr:latest | sha256sum`
-    image = "ghcr.io/wouterdebie/putioarr@sha256:ea51866af49fbafb00c1bbcdb608e81dac1c33dbb867d6e803a761aca57d5e1e";
+    image = "ghcr.io/wouterdebie/putioarr:latest@sha256:94f0d9db9360d149164a14e3e798339015ae770571e02a41b3c0767c727b4776";
     extraOptions = [
       "--network=host"
     ];
