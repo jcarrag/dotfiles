@@ -380,14 +380,13 @@
     oci-containers = {
       backend = "podman";
       containers = {
-        # to update:
-        # > sudo podman pull registry.gitlab.com/storyteller-platform/storyteller:latest
         storyteller = {
           podman.user = "storyteller";
           serviceName = "storyteller";
-          # pinned by digest (was :latest); after pulling, take the new digest from
-          # `podman image inspect -f '{{.RepoDigests}}' registry.gitlab.com/storyteller-platform/storyteller:latest`
-          image = "registry.gitlab.com/storyteller-platform/storyteller@sha256:2823b7b391e649d62a8e1ef240a200e5f9c0b3605423b19fe441ebd4cc3662c9";
+          # pinned by digest (was :latest); to update, get the current digest of :latest
+          # (no pull needed, the service pulls the pinned digest itself) with
+          # `nix run nixpkgs#skopeo -- inspect --raw docker://registry.gitlab.com/storyteller-platform/storyteller:latest | sha256sum`
+          image = "registry.gitlab.com/storyteller-platform/storyteller@sha256:664bede324528b619bfe2439084ec7965ee317468f845dfdd5ee020a583eab0f";
           ports = [
             "100.65.97.33:8001:8001"
           ];

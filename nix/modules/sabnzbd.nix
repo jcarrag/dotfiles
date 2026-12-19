@@ -272,7 +272,8 @@ in
     # > sudo -u lidarr HOME=/var/lib/podman-lidarr XDG_RUNTIME_DIR=/run/user/306 \
     #     podman pull lscr.io/linuxserver/lidarr:nightly
     # To run from local:
-    # > sudo podman build -t lidarr-local -f docker/Dockerfile .
+    # > sudo -u lidarr HOME=/var/lib/podman-lidarr XDG_RUNTIME_DIR=/run/user/306 \
+    #     podman build -t lidarr-local -f docker/Dockerfile .
     # image = "localhost/lidarr-local:nightly";
     image = "lscr.io/linuxserver/lidarr:nightly";
     extraOptions = [
@@ -343,8 +344,9 @@ in
   virtualisation.oci-containers.containers.aurral = {
     podman.user = "aurral";
     serviceName = "aurral";
-    # pinned by digest (was :latest); to update, pull the tag and copy the new
-    # digest from `podman image inspect -f '{{.RepoDigests}}' ghcr.io/lklynet/aurral:latest`
+    # pinned by digest (was :latest); to update, get the current digest of :latest
+    # (no pull needed, the service pulls the pinned digest itself) with
+    # `nix run nixpkgs#skopeo -- inspect --raw docker://ghcr.io/lklynet/aurral:latest | sha256sum`
     image = "ghcr.io/lklynet/aurral@sha256:16e9141adcc1c66b8a92fbc7ec7d89ce9d2d7aba69e27cb751fa19439175a8dd";
     ports = [
       "100.65.97.33:3003:3001"
@@ -1072,14 +1074,13 @@ in
   virtualisation.oci-containers.containers.putioarr = {
     podman.user = "putioarr";
     serviceName = "putioarr";
-    # To update (rootless - image store belongs to the putioarr user now):
+    # To run from local (rootless - the image store belongs to the putioarr user):
     # > sudo -u putioarr HOME=/var/lib/podman-putioarr XDG_RUNTIME_DIR=/run/user/5002 \
-    #     podman pull ghcr.io/wouterdebie/putioarr:latest
-    # To run from local:
-    # > sudo podman build -t putioarr-local -f docker/Dockerfile .
+    #     podman build -t putioarr-local -f docker/Dockerfile .
     # image = "localhost/putioarr-local:latest";
-    # pinned by digest (was :latest); after pulling, take the new digest from
-    # `podman image inspect -f '{{.RepoDigests}}' ghcr.io/wouterdebie/putioarr:latest`
+    # pinned by digest (was :latest); to update, get the current digest of :latest
+    # (no pull needed, the service pulls the pinned digest itself) with
+    # `nix run nixpkgs#skopeo -- inspect --raw docker://ghcr.io/wouterdebie/putioarr:latest | sha256sum`
     image = "ghcr.io/wouterdebie/putioarr@sha256:ea51866af49fbafb00c1bbcdb608e81dac1c33dbb867d6e803a761aca57d5e1e";
     extraOptions = [
       "--network=host"
