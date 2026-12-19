@@ -1,10 +1,14 @@
 # EliteMini HM90
 {
+  config,
   pkgs,
   lib,
   ...
 }:
 
+let
+  containerDigestCheck = pkgs.containerDigestCheck config.virtualisation.oci-containers.containers;
+in
 {
   imports = [
     ../../modules/gdrive-sync.nix
@@ -342,6 +346,10 @@
 
     services.ynab-updater-saxo.after = pkgs.tailscaleAfter;
     services.ynab-updater-saxo.requires = pkgs.tailscaleRequires;
+
+    # see containerDigestCheck in ../../overlays/systemd-services.nix
+    services.container-digest-check = containerDigestCheck.service;
+    timers.container-digest-check = containerDigestCheck.timer;
   };
 
   users.groups.calibre = { };
