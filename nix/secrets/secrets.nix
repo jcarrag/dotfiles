@@ -33,6 +33,10 @@ in
     publicKeys = trusted-systems;
     armor = true;
   };
+  "readeck_api_key.age" = {
+    publicKeys = trusted-systems;
+    armor = true;
+  };
   "putioarr_pass.age" = {
     publicKeys = trusted-systems;
     armor = true;

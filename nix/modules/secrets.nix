@@ -161,6 +161,12 @@ in
               group = "users";
             }
             {
+              # read by readeck-import-bookmarks (overlays/scripts.nix)
+              name = "readeck_api_key";
+              owner = "james";
+              group = "users";
+            }
+            {
               # rclone.conf with the "gdrive" remote, see modules/gdrive-sync.nix
               name = "rclone_conf";
               owner = "james";
@@ -186,6 +192,12 @@ in
             }
             {
               name = "immich_api_key";
+              owner = "james";
+              group = "users";
+            }
+            {
+              # read by readeck-import-bookmarks (overlays/scripts.nix)
+              name = "readeck_api_key";
               owner = "james";
               group = "users";
             }
