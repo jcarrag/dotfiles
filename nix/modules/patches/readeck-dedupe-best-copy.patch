@@ -26,10 +26,10 @@ index ea5d32b..f1752d4 100644
  		p.Status = 1
 diff --git a/internal/bookmarks/tasks/dedupe.go b/internal/bookmarks/tasks/dedupe.go
 new file mode 100644
-index 0000000..c21fcf7
+index 0000000..dbeae6d
 --- /dev/null
 +++ b/internal/bookmarks/tasks/dedupe.go
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,237 @@
 +// SPDX-FileCopyrightText: © 2026 James Carragher
 +//
 +// SPDX-License-Identifier: AGPL-3.0-only
@@ -55,9 +55,9 @@ index 0000000..c21fcf7
 +// or initial_url) match when they differ only in scheme, a leading "www.", a
 +// trailing slash, the fragment or the percent-encoding.
 +//
-+// The best copy has an article, then did not fail, then has the most words;
-+// on a tie the oldest is kept, so saving a page again that comes out no better
-+// leaves the bookmark you already had. The kept copy gets every label, the
++// The best copy has an article, then did not fail, then has the most words.
++// On a tie the bookmark that just loaded is kept, so the page that saved or
++// refreshed it (browser extension, web UI) can still open it. The kept copy gets every label, the
 +// favourite and archived flags and the furthest reading progress of the group,
 +// any notes, and the earliest creation date. A copy with annotations is never
 +// deleted, as they point into its own text.
@@ -104,8 +104,7 @@ index 0000000..c21fcf7
 +		return
 +	}
 +
-+	slices.SortFunc(group, compareCopies)
-+	keep, others := group[0], group[1:]
++	keep, others := pickBest(group, b.ID)
 +
 +	update := map[string]any{}
 +	labels := slices.Clone(keep.Labels)
@@ -211,13 +210,39 @@ index 0000000..c21fcf7
 +}
 +
 +// compareCopies orders the best copy of a page first.
++// pickBest returns the best copy of group and the rest. On a tie with the
++// best, the bookmark with id justLoaded wins.
++func pickBest(group []*bookmarks.Bookmark, justLoaded int) (*bookmarks.Bookmark, []*bookmarks.Bookmark) {
++	group = slices.Clone(group)
++	slices.SortFunc(group, compareCopies)
++	for i, x := range group {
++		if compareQuality(x, group[0]) != 0 {
++			break
++		}
++		if x.ID == justLoaded {
++			group[0], group[i] = group[i], group[0]
++			break
++		}
++	}
++	return group[0], group[1:]
++}
++
++// compareCopies orders by quality, then oldest first.
 +func compareCopies(a, b *bookmarks.Bookmark) int {
++	return cmp.Or(
++		compareQuality(a, b),
++		compareTime(a.Created, b.Created),
++		cmp.Compare(a.ID, b.ID),
++	)
++}
++
++// compareQuality puts a copy with an article first, then one that did not
++// fail, then the one with the most words.
++func compareQuality(a, b *bookmarks.Bookmark) int {
 +	return cmp.Or(
 +		compareBool(hasArticle(a), hasArticle(b)),
 +		compareBool(a.State != bookmarks.StateError, b.State != bookmarks.StateError),
 +		cmp.Compare(b.WordCount, a.WordCount),
-+		compareTime(a.Created, b.Created),
-+		cmp.Compare(a.ID, b.ID),
 +	)
 +}
 +
@@ -244,10 +269,10 @@ index 0000000..c21fcf7
 +}
 diff --git a/internal/bookmarks/tasks/dedupe_test.go b/internal/bookmarks/tasks/dedupe_test.go
 new file mode 100644
-index 0000000..1439428
+index 0000000..5952c3e
 --- /dev/null
 +++ b/internal/bookmarks/tasks/dedupe_test.go
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,159 @@
 +// SPDX-FileCopyrightText: © 2026 James Carragher
 +//
 +// SPDX-License-Identifier: AGPL-3.0-only
@@ -320,6 +345,59 @@ index 0000000..1439428
 +			slices.SortFunc(group, compareCopies)
 +			if group[0].ID != test.want {
 +				t.Errorf("kept %d, want %d", group[0].ID, test.want)
++			}
++		})
++	}
++}
++
++func TestPickBest(t *testing.T) {
++	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
++	recent := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
++	article := bookmarks.BookmarkFiles{"article": &bookmarks.BookmarkFile{Name: "index.html"}}
++
++	tests := []struct {
++		name       string
++		group      []*bookmarks.Bookmark
++		justLoaded int
++		want       int
++	}{
++		{
++			"on a tie the bookmark that just loaded stays",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateLoaded},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded},
++			},
++			2,
++			2,
++		},
++		{
++			"a refreshed old copy stays on a tie too",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateLoaded, Files: article, WordCount: 500},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded, Files: article, WordCount: 500},
++			},
++			1,
++			1,
++		},
++		{
++			"a better older copy still wins",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateLoaded, Files: article, WordCount: 500},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded},
++			},
++			2,
++			1,
++		},
++	}
++
++	for _, test := range tests {
++		t.Run(test.name, func(t *testing.T) {
++			keep, others := pickBest(test.group, test.justLoaded)
++			if keep.ID != test.want {
++				t.Errorf("kept %d, want %d", keep.ID, test.want)
++			}
++			if len(others) != len(test.group)-1 || slices.Contains(others, keep) {
++				t.Errorf("others = %v", others)
 +			}
 +		})
 +	}

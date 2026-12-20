@@ -831,6 +831,8 @@ in
           "100.64.0.0/10"
         ];
       };
+      # local site rules for pages readeck's built-in ones no longer extract
+      extractor.content_scripts = [ "${./readeck-content-scripts}" ];
     };
   };
   # the module defaults to DynamicUser, which leaves /var/lib/readeck owned by a
