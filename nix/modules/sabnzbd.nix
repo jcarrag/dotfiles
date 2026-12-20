@@ -802,8 +802,9 @@ in
   # read/archive state sync.
   services.readeck = {
     enable = true;
-    # 26.05 ships 0.19; unstable has 0.23.x
-    package = pkgs.unstable.readeck;
+    # unstable's 0.23.x (26.05 ships 0.19), patched to keep one copy of a page saved
+    # twice (see overlays/readeck.nix)
+    package = pkgs.readeck-dedupe;
     # READECK_SECRET_KEY=<random string>; EnvironmentFile is read by systemd itself,
     # so the file stays root-owned
     environmentFile = config.age.secrets.readeck_env.path;

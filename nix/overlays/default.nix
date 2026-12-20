@@ -46,6 +46,7 @@ let
     ./ferdi.nix
     ./frigate.nix
     ./gamescope.nix
+    ./readeck.nix
     ./rscls.nix
     ./scripts.nix
     ./sunsetr.nix

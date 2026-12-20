@@ -1,0 +1,370 @@
+diff --git a/internal/bookmarks/importer/tasks.go b/internal/bookmarks/importer/tasks.go
+index ea5d32b..f1752d4 100644
+--- a/internal/bookmarks/importer/tasks.go
++++ b/internal/bookmarks/importer/tasks.go
+@@ -169,16 +169,19 @@ func NewImportProgress(trackID string) (p ImportProgress, err error) {
+ 		return
+ 	}
+ 
+-	p.Done, err = db.Q().Select(goqu.C("id")).
++	// Count what is still loading rather than what is done: an imported
++	// bookmark can be deleted once loaded, when a better copy of it exists.
++	loading, err := db.Q().Select(goqu.C("id")).
+ 		From(db.TableBookmark).
+ 		Where(
+ 			goqu.C("id").In(ids),
+-			goqu.C("state").Neq(bookmarks.StateLoading),
++			goqu.C("state").Eq(bookmarks.StateLoading),
+ 		).
+ 		Count()
+ 	if err != nil {
+ 		return
+ 	}
++	p.Done = p.Total - loading
+ 
+ 	if p.Done == p.Total {
+ 		p.Status = 1
+diff --git a/internal/bookmarks/tasks/dedupe.go b/internal/bookmarks/tasks/dedupe.go
+new file mode 100644
+index 0000000..c21fcf7
+--- /dev/null
++++ b/internal/bookmarks/tasks/dedupe.go
+@@ -0,0 +1,212 @@
++// SPDX-FileCopyrightText: © 2026 James Carragher
++//
++// SPDX-License-Identifier: AGPL-3.0-only
++
++package tasks
++
++import (
++	"cmp"
++	"log/slog"
++	"net/url"
++	"slices"
++	"strings"
++	"time"
++
++	"github.com/doug-martin/goqu/v9"
++
++	"codeberg.org/readeck/readeck/internal/bookmarks"
++)
++
++// dedupeBookmark runs once a bookmark has finished loading. Every other loaded
++// bookmark of the same user with the same address is compared with it, the best
++// copy is kept and the others are merged into it, then deleted. Addresses (url
++// or initial_url) match when they differ only in scheme, a leading "www.", a
++// trailing slash, the fragment or the percent-encoding.
++//
++// The best copy has an article, then did not fail, then has the most words;
++// on a tie the oldest is kept, so saving a page again that comes out no better
++// leaves the bookmark you already had. The kept copy gets every label, the
++// favourite and archived flags and the furthest reading progress of the group,
++// any notes, and the earliest creation date. A copy with annotations is never
++// deleted, as they point into its own text.
++func dedupeBookmark(b *bookmarks.Bookmark, logger *slog.Logger) {
++	if b.UserID == nil || b.State == bookmarks.StateLoading {
++		return
++	}
++
++	keys := addressKeys(b)
++	if len(keys) == 0 {
++		return
++	}
++
++	// Narrow down by site in the database, then compare addresses here.
++	sites := []string{}
++	for _, x := range []string{b.URL, b.InitialURL} {
++		if u, err := url.Parse(x); err == nil && u.Hostname() != "" {
++			host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
++			sites = append(sites, host, "www."+host)
++		}
++	}
++
++	var candidates []*bookmarks.Bookmark
++	err := bookmarks.Bookmarks.Query().Where(
++		goqu.C("user_id").Eq(*b.UserID),
++		goqu.C("state").Neq(bookmarks.StateLoading),
++		goqu.C("site").In(sites),
++	).ScanStructs(&candidates)
++	if err != nil {
++		logger.Error("dedupe: listing duplicates", slog.Any("err", err))
++		return
++	}
++
++	group := []*bookmarks.Bookmark{}
++	for _, x := range candidates {
++		for _, k := range addressKeys(x) {
++			if slices.Contains(keys, k) {
++				group = append(group, x)
++				break
++			}
++		}
++	}
++	if len(group) < 2 {
++		return
++	}
++
++	slices.SortFunc(group, compareCopies)
++	keep, others := group[0], group[1:]
++
++	update := map[string]any{}
++	labels := slices.Clone(keep.Labels)
++	notes := []string{}
++	if strings.TrimSpace(keep.Note) != "" {
++		notes = append(notes, keep.Note)
++	}
++	created := keep.Created
++	progress, anchor := keep.ReadProgress, keep.ReadAnchor
++
++	var removed []*bookmarks.Bookmark
++	for _, x := range others {
++		if len(x.Annotations) > 0 {
++			logger.Warn("dedupe: duplicate has annotations, keeping it",
++				slog.Int("kept", keep.ID), slog.Int("duplicate", x.ID))
++			continue
++		}
++		labels = append(labels, x.Labels...)
++		if note := strings.TrimSpace(x.Note); note != "" && !slices.Contains(notes, x.Note) {
++			notes = append(notes, x.Note)
++		}
++		if x.IsMarked && !keep.IsMarked {
++			update["is_marked"] = true
++		}
++		if x.IsArchived && !keep.IsArchived {
++			update["is_archived"] = true
++		}
++		if x.ReadProgress > progress {
++			progress, anchor = x.ReadProgress, x.ReadAnchor
++		}
++		if x.Created.Before(created) {
++			created = x.Created
++		}
++		removed = append(removed, x)
++	}
++	if len(removed) == 0 {
++		return
++	}
++
++	labels = slices.DeleteFunc(labels, func(s string) bool { return strings.TrimSpace(s) == "" })
++	slices.Sort(labels)
++	labels = slices.Compact(labels)
++	if !slices.Equal(labels, keep.Labels) {
++		update["labels"] = labels
++	}
++	if note := strings.Join(notes, "\n\n"); note != keep.Note {
++		update["note"] = note
++	}
++	if progress != keep.ReadProgress {
++		update["read_progress"] = progress
++		update["read_anchor"] = anchor
++	}
++	if !created.Equal(keep.Created) {
++		update["created"] = created
++	}
++
++	if len(update) > 0 {
++		if err := keep.Update(update); err != nil {
++			logger.Error("dedupe: updating kept bookmark", slog.Int("kept", keep.ID), slog.Any("err", err))
++			return
++		}
++	}
++
++	for _, x := range removed {
++		if err := x.Delete(); err != nil {
++			logger.Error("dedupe: deleting duplicate", slog.Int("duplicate", x.ID), slog.Any("err", err))
++			continue
++		}
++		logger.Info("dedupe: removed duplicate bookmark",
++			slog.Int("kept", keep.ID),
++			slog.Int("removed", x.ID),
++			slog.String("url", x.URL),
++		)
++	}
++}
++
++// addressKeys returns the comparison keys of a bookmark's url and initial_url.
++func addressKeys(b *bookmarks.Bookmark) []string {
++	keys := []string{}
++	for _, x := range []string{b.URL, b.InitialURL} {
++		if k := addressKey(x); k != "" && !slices.Contains(keys, k) {
++			keys = append(keys, k)
++		}
++	}
++	return keys
++}
++
++// addressKey reduces an address to what identifies the page: no scheme, no
++// "www.", no fragment, no trailing slash, decoded path and query.
++func addressKey(raw string) string {
++	u, err := url.Parse(strings.TrimSpace(raw))
++	if err != nil || u.Hostname() == "" {
++		return ""
++	}
++	key := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
++	key += strings.TrimRight(u.Path, "/")
++	if q, err := url.QueryUnescape(u.RawQuery); err == nil && q != "" {
++		key += "?" + q
++	} else if u.RawQuery != "" {
++		key += "?" + u.RawQuery
++	}
++	return key
++}
++
++// compareCopies orders the best copy of a page first.
++func compareCopies(a, b *bookmarks.Bookmark) int {
++	return cmp.Or(
++		compareBool(hasArticle(a), hasArticle(b)),
++		compareBool(a.State != bookmarks.StateError, b.State != bookmarks.StateError),
++		cmp.Compare(b.WordCount, a.WordCount),
++		compareTime(a.Created, b.Created),
++		cmp.Compare(a.ID, b.ID),
++	)
++}
++
++func hasArticle(b *bookmarks.Bookmark) bool {
++	_, ok := b.Files["article"]
++	return ok
++}
++
++// compareBool puts true first.
++func compareBool(a, b bool) int {
++	switch {
++	case a == b:
++		return 0
++	case a:
++		return -1
++	default:
++		return 1
++	}
++}
++
++// compareTime puts the earlier time first.
++func compareTime(a, b time.Time) int {
++	return a.Compare(b)
++}
+diff --git a/internal/bookmarks/tasks/dedupe_test.go b/internal/bookmarks/tasks/dedupe_test.go
+new file mode 100644
+index 0000000..1439428
+--- /dev/null
++++ b/internal/bookmarks/tasks/dedupe_test.go
+@@ -0,0 +1,106 @@
++// SPDX-FileCopyrightText: © 2026 James Carragher
++//
++// SPDX-License-Identifier: AGPL-3.0-only
++
++package tasks
++
++import (
++	"slices"
++	"testing"
++	"time"
++
++	"codeberg.org/readeck/readeck/internal/bookmarks"
++)
++
++func TestCompareCopies(t *testing.T) {
++	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
++	recent := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
++	article := bookmarks.BookmarkFiles{"article": &bookmarks.BookmarkFile{Name: "index.html"}}
++
++	tests := []struct {
++		name  string
++		group []*bookmarks.Bookmark
++		want  int
++	}{
++		{
++			"an article beats an older copy without one",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateLoaded},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded, Files: article, WordCount: 2760},
++			},
++			2,
++		},
++		{
++			"a loaded copy beats a failed one",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateError, Files: article, WordCount: 900},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded, Files: article, WordCount: 100},
++			},
++			2,
++		},
++		{
++			"more words win",
++			[]*bookmarks.Bookmark{
++				{ID: 1, Created: old, State: bookmarks.StateLoaded, Files: article, WordCount: 100},
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded, Files: article, WordCount: 900},
++			},
++			2,
++		},
++		{
++			"on a tie the oldest stays",
++			[]*bookmarks.Bookmark{
++				{ID: 2, Created: recent, State: bookmarks.StateLoaded, Files: article, WordCount: 500},
++				{ID: 1, Created: old, State: bookmarks.StateLoaded, Files: article, WordCount: 500},
++			},
++			1,
++		},
++		{
++			"same date falls back to the lowest id",
++			[]*bookmarks.Bookmark{
++				{ID: 7, Created: old, State: bookmarks.StateLoaded},
++				{ID: 3, Created: old, State: bookmarks.StateLoaded},
++			},
++			3,
++		},
++	}
++
++	for _, test := range tests {
++		t.Run(test.name, func(t *testing.T) {
++			group := slices.Clone(test.group)
++			slices.SortFunc(group, compareCopies)
++			if group[0].ID != test.want {
++				t.Errorf("kept %d, want %d", group[0].ID, test.want)
++			}
++		})
++	}
++}
++
++func TestAddressKey(t *testing.T) {
++	same := [][]string{
++		{"https://example.com/", "https://example.com", "http://www.example.com/#top"},
++		{"https://www.royalbhati.com/posts/js-array-vs-typedarray", "http://royalbhati.com/posts/js-array-vs-typedarray/"},
++		{"https://a.example/search?q=%22fixed%22", "https://a.example/search?q=\"fixed\""},
++	}
++	for _, urls := range same {
++		for _, u := range urls[1:] {
++			if addressKey(u) != addressKey(urls[0]) {
++				t.Errorf("%s and %s should match: %q != %q", urls[0], u, addressKey(urls[0]), addressKey(u))
++			}
++		}
++	}
++
++	different := [][2]string{
++		{"https://example.com/a", "https://example.com/b"},
++		{"https://example.com/?page=1", "https://example.com/?page=2"},
++		{"https://example.com/", "https://example.org/"},
++		{"https://sub.example.com/", "https://example.com/"},
++	}
++	for _, pair := range different {
++		if addressKey(pair[0]) == addressKey(pair[1]) {
++			t.Errorf("%s and %s should not match", pair[0], pair[1])
++		}
++	}
++	if addressKey("not a url") != "" {
++		t.Error("an address without a host should have no key")
++	}
++}
+diff --git a/internal/bookmarks/tasks/tasks.go b/internal/bookmarks/tasks/tasks.go
+index 736adac..b843f00 100644
+--- a/internal/bookmarks/tasks/tasks.go
++++ b/internal/bookmarks/tasks/tasks.go
+@@ -220,6 +220,9 @@ func extractPageHandler(data any) {
+ 			}
+ 		}
+ 
++		// Keep only the best copy when the same page was saved more than once
++		dedupeBookmark(b, logger)
++
+ 		metricCreation.WithLabelValues(b.StateName()).Inc()
+ 		metricTiming.WithLabelValues(b.StateName()).Observe(time.Since(start).Seconds())
+ 		metricResources.Observe(float64(resourceCount))
