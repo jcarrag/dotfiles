@@ -25,6 +25,10 @@
 
   programs = {
     dconf.enable = true;
+    firefox.preferences = {
+      # figma uses middle mouse to scroll
+      "middlemouse.paste" = false;
+    };
   };
 
   environment.systemPackages =
