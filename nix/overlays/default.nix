@@ -49,7 +49,6 @@ let
     ./readeck.nix
     ./rscls.nix
     ./scripts.nix
-    ./sunsetr.nix
     ./suwayomi-server.nix
     ./systemd-services.nix
     ./taffybar
