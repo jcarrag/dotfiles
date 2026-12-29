@@ -281,6 +281,9 @@ in
   };
 
   systemd = lib.attrsets.recursiveUpdate pkgs.systemd-services {
+    # pet the SP5100 TCO hardware watchdog so a hard kernel hang (e.g. a failed amdgpu reset
+    # on the 5700 XT) reboots the box after 60s instead of sitting dead until power-cycled
+    settings.Manager.RuntimeWatchdogSec = "60s";
     # QNAP NAS USB NIC - see comment above networking.interfaces.qnap0
     network.links."10-qnap0" = {
       matchConfig.MACAddress = "4c:e1:73:42:3e:d3";
